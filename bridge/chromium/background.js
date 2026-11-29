@@ -236,12 +236,28 @@ async function reactInPage(likeMode, bellMode) {
       await sleep(200);
     }
   };
+  const bellOf = (row) => row && [...row.querySelectorAll("button")].find((b) => b.querySelector('svg[class*="tabler-icon-bell"]'));
   const parts = () => {
     const wrap = document.querySelector('[data-tour="model:like"]');
-    const likeBtn = wrap && wrap.querySelector("button");
-    const row = wrap && (wrap.closest(".flex.gap-2") || (wrap.parentElement && wrap.parentElement.parentElement));
-    const bellBtn = row && [...row.querySelectorAll("button")].find((b) => b.querySelector('svg[class*="tabler-icon-bell"]'));
-    return { likeBtn, bellBtn };
+    let likeBtn = wrap && wrap.querySelector("button");
+    let row = wrap && (wrap.closest(".flex.gap-2") || (wrap.parentElement && wrap.parentElement.parentElement));
+    if (!likeBtn) {  // the page marks the button differently: a thumb button that has the notification bell beside it (never one of the reviews or comments)
+      for (const b of document.querySelectorAll("button")) {
+        if (!b.querySelector('svg[class*="thumb-up"]')) continue;
+        let up = b;
+        for (let i = 0; i < 4 && up && !likeBtn; i++) {
+          up = up.parentElement;
+          if (up && bellOf(up)) { likeBtn = b; row = up; }
+        }
+        if (likeBtn) break;
+      }
+    }
+    return { likeBtn, bellBtn: bellOf(row) };
+  };
+  const describe = () => {  // what the page offers instead, for the message in the popup
+    const tours = [...new Set([...document.querySelectorAll("[data-tour]")].map((e) => e.getAttribute("data-tour")))].slice(0, 10).join(",");
+    const thumbs = [...document.querySelectorAll("button")].filter((b) => b.querySelector('svg[class*="thumb"]')).length;
+    return "data-tour: " + (tours || "none") + "; buttons with a thumb: " + thumbs;
   };
   const likeOn = (b) => !!b.querySelector('svg[class*="thumb-up-filled"]');
   const bellOn = (b) => {
@@ -252,7 +268,7 @@ async function reactInPage(likeMode, bellMode) {
   const usable = (b) => b && !b.disabled && !b.hasAttribute("data-loading");
 
   const first = await until(() => { const x = parts(); return usable(x.likeBtn) ? x : null; }, 20000);
-  if (!first) return "buttons not found";
+  if (!first) return "buttons not found (" + describe() + ")";
   if ([...document.querySelectorAll("a, button")].some((x) => /^(sign in|log in|login)$/i.test(x.textContent.trim()))) return "not signed in";
   let last = "", same = 0;
   for (let i = 0; i < 20 && same < 5; i++) {
